@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Application Autofill</title>
+  <link rel="stylesheet" href="popup.css">
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Application Autofill</h1>
+    <p>Use your saved details on this application.</p>
+  </header>
+  <button id="fill" type="button" disabled>Fill application</button>
+  <p id="status" role="status"></p>
+  <section id="review" hidden aria-labelledby="review-title">
+    <h2 id="review-title">Confirm repeat answers</h2>
+    <div id="questions"></div>
+  </section>
+  <details id="profile">
+    <summary>Edit saved profile</summary>
+    <form id="profile-form">
+      <fieldset>
+        <legend>Contact details</legend>
+        <div class="columns">
+          <label>First name<input name="firstName" maxlength="120"></label>
+          <label>Last name<input name="lastName" maxlength="120"></label>
+        </div>
+        <label>Email<input name="email" type="email" maxlength="254"></label>
+        <label>Phone<input name="phone" type="tel" maxlength="60"></label>
+        <div class="columns">
+          <label>City<input name="city" maxlength="120"></label>
+          <label>State or region<input name="region" maxlength="120"></label>
+          <label>Postal code<input name="postalCode" maxlength="30"></label>
+          <label>Country<input name="country" maxlength="120"></label>
+        </div>
+        <label>LinkedIn URL<input name="linkedin" type="url" maxlength="500"></label>
+        <label>Portfolio URL<input name="portfolio" type="url" maxlength="500"></label>
+      </fieldset>
+      <fieldset>
+        <legend>Repeat answers</legend>
+        <label>Authorized to work?
+          <select name="authorization"><option value="">Leave blank</option><option>Yes</option><option>No</option></select>
+        </label>
+        <label>Require sponsorship now or in the future?
+          <select name="sponsorship"><option value="">Leave blank</option><option>Yes</option><option>No</option></select>
+        </label>
+        <label>Gender answer (optional)
+          <input name="gender" maxlength="120" placeholder="Use the wording you usually select">
+        </label>
+      </fieldset>
+      <button type="submit" disabled>Save profile</button>
+      <p id="save-status" role="status"></p>
+    </form>
+  </details>
+</body>
+</html>
