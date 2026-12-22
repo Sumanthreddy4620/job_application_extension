@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Import Groq API key</title>
+  <link rel="stylesheet" href="popup.css">
+  <script src="groq-settings.js" defer></script>
+</head>
+<body class="settings">
+  <header>
+    <h1>Import Groq API key</h1>
+    <p>Choose a local .env file that contains <code>GROQ_API_KEY</code>. The key is saved for this browser session.</p>
+  </header>
+  <label>Choose .env file<input type="file" id="dotenv"></label>
+  <p id="import-status" role="status"></p>
+</body>
+</html>

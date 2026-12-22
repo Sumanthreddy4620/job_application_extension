@@ -5,6 +5,7 @@
   background: #f6f9f8;
 }
 body { box-sizing: border-box; width: 380px; margin: 0; padding: 20px; }
+body.settings { width: min(100%, 540px); margin: 32px auto; }
 h1, h2, p { margin: 0; }
 h1 { font-size: 22px; letter-spacing: -.025em; }
 h2 { font-size: 15px; margin-bottom: 8px; }
@@ -15,6 +16,7 @@ button { padding: 8px 12px; border: 1px solid transparent; cursor: pointer; font
 button:disabled { opacity: .55; cursor: default; }
 #fill, button[type="submit"], .apply { color: white; background: #145b50; }
 #fill { width: 100%; }
+#ai-fill { width: 100%; margin-top: 6px; background: white; border-color: #becdc9; color: inherit; }
 .skip { background: white; border-color: #becdc9; color: inherit; }
 [role="status"]:not(:empty) { margin-top: 8px; }
 details, #review:not([hidden]) { border-top: 1px solid #ccd9d5; margin-top: 16px; padding-top: 12px; }

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Application Autofill</title>
   <link rel="stylesheet" href="popup.css">
+  <script src="ai.js" defer></script>
   <script src="popup.js" defer></script>
 </head>
 <body>
@@ -13,9 +14,10 @@
     <p>Use your saved details on this application.</p>
   </header>
   <button id="fill" type="button" disabled>Fill application</button>
+  <button id="ai-fill" type="button" disabled>Find fields with AI</button>
   <p id="status" role="status"></p>
   <section id="review" hidden aria-labelledby="review-title">
-    <h2 id="review-title">Confirm repeat answers</h2>
+    <h2 id="review-title">Review suggested answers</h2>
     <div id="questions"></div>
   </section>
   <details id="profile">
@@ -52,6 +54,18 @@
       </fieldset>
       <button type="submit" disabled>Save profile</button>
       <p id="save-status" role="status"></p>
+    </form>
+  </details>
+  <details id="ai-settings">
+    <summary>Groq settings</summary>
+    <form id="ai-form">
+      <p>AI matching shares field labels and input types with Groq.</p>
+      <label>Groq API key
+        <input name="apiKey" type="password" autocomplete="off" spellcheck="false" maxlength="256">
+      </label>
+      <button type="submit">Save key for this session</button>
+      <button type="button" class="skip" id="import-groq-key">Import .env file</button>
+      <p id="ai-status" role="status"></p>
     </form>
   </details>
 </body>

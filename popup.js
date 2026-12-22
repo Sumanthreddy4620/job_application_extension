@@ -3,6 +3,10 @@ const repeats = ["authorization", "sponsorship", "gender"];
 const form = document.querySelector("#profile-form");
 const profileEditor = document.querySelector("#profile");
 const fill = document.querySelector("#fill");
+const aiFill = document.querySelector("#ai-fill");
+const aiForm = document.querySelector("#ai-form");
+const aiSettings = document.querySelector("#ai-settings");
+const aiStatus = document.querySelector("#ai-status");
 const status = document.querySelector("#status");
 const saveStatus = document.querySelector("#save-status");
 const review = document.querySelector("#review");
@@ -20,10 +24,56 @@ async function loadProfile() {
     profile = readProfile();
     profileEditor.open = !Object.keys(profile).length;
     fill.disabled = false;
+    aiFill.disabled = false;
     form.querySelector("button").disabled = false;
   } catch {
     status.textContent = "Could not open the saved profile. Close and reopen the extension to retry.";
   }
+}
+
+async function showGroqKeyStatus() {
+  const { groqKey } = await chrome.storage.session.get("groqKey");
+  aiStatus.textContent = groqKey
+    ? "A key is saved for this session. Save an empty field to clear it."
+    : "Enter your Groq key to enable AI matching.";
+}
+
+aiForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const input = aiForm.elements.namedItem("apiKey");
+  const groqKey = input.value.trim();
+  if (groqKey && !/^gsk_[A-Za-z0-9_-]+$/.test(groqKey)) {
+    aiStatus.textContent = "Enter a Groq API key beginning with gsk_.";
+    return;
+  }
+  try {
+    if (groqKey) await chrome.storage.session.set({ groqKey });
+    else await chrome.storage.session.remove("groqKey");
+    input.value = "";
+    await showGroqKeyStatus();
+  } catch {
+    aiStatus.textContent = "Could not save the key for this session.";
+  }
+});
+
+document.querySelector("#import-groq-key").addEventListener("click", async () => {
+  try {
+    await chrome.runtime.openOptionsPage();
+  } catch {
+    aiStatus.textContent = "Could not open the import page. You can enter the key here.";
+  }
+});
+
+async function formTarget() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab?.id == null) throw new Error("Open a company application first.");
+  const url = new URL(tab.url);
+  if (!["http:", "https:"].includes(url.protocol)) throw new Error("Open a company application first.");
+  if (/(?:^|\.)indeed\.[a-z.]+$/i.test(url.hostname)) {
+    throw new Error("Use Indeed’s application flow here. Open the employer’s form to use autofill.");
+  }
+  const [injection] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["autofill.js"] });
+  return { target: { tabId: tab.id, documentIds: [injection.documentId] }, url: tab.url };
 }
 
 function readProfile() {
@@ -56,26 +106,18 @@ fill.addEventListener("click", async () => {
     return;
   }
   fill.disabled = true;
+  aiFill.disabled = true;
   questions.replaceChildren();
   review.hidden = true;
   status.textContent = "Checking this form…";
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (tab?.id == null) throw new Error("Missing tab");
-    const url = new URL(tab.url);
-    if (!["http:", "https:"].includes(url.protocol)) throw new Error("Unsupported scheme");
-    if (/(?:^|\.)indeed\.[a-z.]+$/i.test(url.hostname)) {
-      status.textContent = "Use Indeed’s application flow here. Open the employer’s form to use autofill.";
-      return;
-    }
-    const [injection] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["autofill.js"] });
-    const target = { tabId: tab.id, documentIds: [injection.documentId] };
+    const { target, url } = await formTarget();
     const values = Object.fromEntries(contacts.filter(key => profile[key]).map(key => [key, profile[key]]));
     const [scan] = await chrome.scripting.executeScript({
       target,
       func: (url, values, answers) => location.href === url
         ? globalThis.applicationAutofill.scan(values, answers) : { unsupported: true },
-      args: [tab.url, values, repeats.filter(key => profile[key])]
+      args: [url, values, repeats.filter(key => profile[key])]
     });
     const result = scan?.result;
     if (!result || result.unsupported) throw new Error("Unsupported document");
@@ -87,10 +129,66 @@ fill.addEventListener("click", async () => {
     status.textContent = result.filled || count
       ? `${result.filled} contact fields filled. ${count ? `${count} repeat answers to review.` : "Review the form before submitting."}`
       : "No matching empty fields found. Check this step or fill the form manually.";
-  } catch {
-    status.textContent = "Could not read this page. Open the company application and try again.";
+  } catch (error) {
+    status.textContent = error.message.startsWith("Use Indeed") ? error.message
+      : "Could not read this page. Open the company application and try again.";
   } finally {
     fill.disabled = false;
+    aiFill.disabled = false;
+  }
+});
+
+aiFill.addEventListener("click", async () => {
+  const availableFields = contacts.filter(key => profile[key]);
+  if (!availableFields.length) {
+    profileEditor.open = true;
+    status.textContent = "Save your contact details first.";
+    return;
+  }
+  fill.disabled = true;
+  aiFill.disabled = true;
+  questions.replaceChildren();
+  review.hidden = true;
+  try {
+    const { groqKey } = await chrome.storage.session.get("groqKey");
+    if (!groqKey) {
+      aiSettings.open = true;
+      status.textContent = "Add your Groq key to use AI matching.";
+      return;
+    }
+    const { target, url } = await formTarget();
+    const [scan] = await chrome.scripting.executeScript({
+      target, func: url => location.href === url ? globalThis.applicationAutofill.scanAI() : null,
+      args: [url]
+    });
+    if (!scan?.result) throw new Error("The page changed. Open the application and try again.");
+    const candidates = scan.result;
+    if (!candidates.length) {
+      status.textContent = "No unfamiliar empty text fields found. Use Fill application for standard fields.";
+      return;
+    }
+    status.textContent = "Checking field labels with Groq…";
+    let matches;
+    try {
+      matches = await matchWithGroq(groqKey, candidates, availableFields);
+    } catch (error) {
+      status.textContent = error.message.startsWith("Groq ") ? error.message
+        : "Could not connect to Groq. Try again or use Fill application.";
+      return;
+    }
+    for (const { index, key } of matches) {
+      const { token, caption } = candidates[index];
+      if (profile[key]) addQuestion(target, { token, caption, options: [], aiKey: key }, profile[key]);
+    }
+    const count = questions.childElementCount;
+    review.hidden = !count;
+    status.textContent = count ? `${count} AI matches to review.` : "Groq found no matching contact fields.";
+  } catch (error) {
+    status.textContent = error.message.startsWith("Use Indeed") ? error.message
+      : "Could not check this page. Open the company application and try again.";
+  } finally {
+    fill.disabled = false;
+    aiFill.disabled = false;
   }
 });
 
@@ -100,7 +198,8 @@ function addQuestion(target, question, saved) {
   const caption = document.createElement("strong");
   caption.textContent = question.caption;
   const label = document.createElement("label");
-  label.textContent = "Answer for this application";
+  label.textContent = question.aiKey ? `Saved detail · ${aiFields[question.aiKey]}`
+    : question.dropdown ? "Option label for this application" : "Answer for this application";
   let input;
   if (question.options.length) {
     const normalize = value => value.toLowerCase().trim().replace(/\s+/g, " ");
@@ -113,7 +212,7 @@ function addQuestion(target, question, saved) {
     input.value = String(matches[0]);
   } else {
     input = document.createElement("input");
-    input.maxLength = 120;
+    input.maxLength = question.aiKey ? 500 : 120;
     input.value = saved;
   }
   label.append(input);
@@ -142,8 +241,10 @@ function addQuestion(target, question, saved) {
     input.disabled = true;
     try {
       const [reply] = await chrome.scripting.executeScript({
-        target, func: (token, answer) => globalThis.applicationAutofill?.apply(token, answer),
-        args: [question.token, question.options.length ? Number(input.value) : input.value]
+        target, func: (token, answer, ai) => ai
+          ? globalThis.applicationAutofill?.applyAI(token, answer)
+          : globalThis.applicationAutofill?.apply(token, answer),
+        args: [question.token, question.options.length ? Number(input.value) : input.value, Boolean(question.aiKey)]
       });
       if (reply?.result) {
         close("Answer applied. Review the form before submitting.");
@@ -152,7 +253,9 @@ function addQuestion(target, question, saved) {
     } catch {
       // Navigation can remove the document while the popup is open.
     }
-    close("This field changed or could not be filled. Scan the current form again.");
+    close(question.dropdown
+      ? "Could not select that option. Check the dropdown on the form."
+      : "This field changed or could not be filled. Scan the current form again.");
   });
   buttons.append(apply, skip);
   card.append(caption, label, buttons);
@@ -160,3 +263,4 @@ function addQuestion(target, question, saved) {
 }
 
 loadProfile();
+showGroqKeyStatus().catch(() => { aiStatus.textContent = "Could not read the Groq key status."; });
